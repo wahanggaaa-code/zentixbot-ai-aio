@@ -142,6 +142,16 @@ export function createAIApi(client,{auth,csrf,env=process.env,foundation=client.
   const result=!intent?null:{command:name,mode:intent.action==='command'?(PRIVATE_INTENT_COMMANDS.includes(name)?'private':'direct'):'handoff'};
   res.set('Cache-Control','no-store');return res.json({result});
  });
+ // Runtime-only aggregate counts; never substitute a fresh fallback runtime or expose request details.
+ router.get('/intent-metrics',auth,owner,(req,res)=>{
+  res.set('Cache-Control','no-store');
+  try {
+   if(req.guild.id!==client.homeGuildId || typeof client.aiInteractive?.intentMetrics!=='function') return res.status(503).json({error:'Statistik router runtime tidak tersedia.'});
+   const counts=client.aiInteractive.intentMetrics(),keys=['handoff','directDispatched','privateDelivered','blocked','unavailable'];
+   if(!counts || keys.some(k=>!Number.isSafeInteger(counts[k])||counts[k]<0)) return res.status(503).json({error:'Statistik router runtime tidak tersedia.'});
+   return res.json({counts:Object.fromEntries(keys.map(k=>[k,counts[k]]))});
+  } catch { return res.status(503).json({error:'Statistik router runtime tidak tersedia.'}); }
+ });
  router.get('/intent-exclusions',auth,owner,async(req,res)=>{try{res.json({settings:await intentStore.read(req.guild.id),safeCommands:SAFE_INTENT_COMMANDS,handoffCommands:SAFE_INTENT_HANDOFFS,privateCommands:PRIVATE_INTENT_COMMANDS})}catch(e){fail(res,e)}});
  router.patch('/intent-exclusions',auth,owner,csrf,async(req,res)=>{try{res.json({ok:true,settings:await intentStore.save(req.guild.id,req.body)})}catch(e){fail(res,e)}});
  router.get('/interactive',auth,owner,async(req,res)=>{try{const [settings,configured]=await Promise.all([interactive.store.read(req.guild.id),searchReady(req.guild.id)]);const channels=[...req.guild.channels.cache.values()].filter(c=>c.type===ChannelType.GuildText).map(({id,name})=>({id,name}));res.json({settings,channels,search:{configured}})}catch(e){fail(res,e)}});

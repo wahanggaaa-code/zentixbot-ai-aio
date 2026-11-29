@@ -14,7 +14,7 @@ import { createKV } from './kv.js';
 import { readDiscordImage } from './attachments.js';
 import { readGalleryVideo, findGalleryAnimation } from './galleryVideo.js';
 import { logger as defaultLogger } from '../../utils/logger.js';
-import { detectTool, firstLink } from './interactiveTools.js';
+import { detectTool, firstLink, isRepliedMessageSummary } from './interactiveTools.js';
 import { detectNaturalIntent, detectMemberIntent, detectTargetHandoff, createIntentStore, executeNaturalCommand } from './naturalIntent.js';
 import { createChannelBudget } from './channelBudget.js';
 import { fetchPublicText } from './linkSummary.js';
@@ -385,6 +385,11 @@ export function createInteractive({
     fetchPage = fetchPublicText,
     readVideo = readGalleryVideo,
 } = {}) {
+    // Fixed aggregate buckets only, held in this process and reset on restart.
+    // No message, command, member, target, channel, guild or timestamp is retained.
+    const intentCounts = { handoff:0, directDispatched:0, privateDelivered:0, blocked:0, unavailable:0 };
+    const countIntent = bucket => { if (Object.hasOwn(intentCounts,bucket)) intentCounts[bucket] = Math.min(Number.MAX_SAFE_INTEGER, intentCounts[bucket] + 1); };
+    const intentMetrics = () => ({...intentCounts});
     const history = new Map();       // channelId -> [{ name, text, at, own }]
     const idleNudges = new Map();    // channelId -> recent successfully sent nudges, in memory only
     const lastJoin = new Map();      // channelId -> timestamp of the last uninvited answer
@@ -623,9 +628,24 @@ export function createInteractive({
             if (tool.tool === 'link') {
                 let url = tool.url;
                 if (!url) {
-                    const target = await Promise.resolve(message.fetchReference?.()).catch(() => null);
-                    url = firstLink(target?.content);
-                    if (!url) return null;
+                    // Never look up a reference outside this channel, or on behalf of
+                    // someone who cannot read its history. Treat lookup failures as
+                    // unavailable instead of silently recapping or sending chat to AI.
+                    const ref = message.reference;
+                    const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory];
+                    if (!ref?.messageId || ref.channelId !== channel.id || (ref.guildId && ref.guildId !== message.guild.id)
+                        || !channel.permissionsFor?.(message.member)?.has?.(required)
+                        || !channel.permissionsFor?.(message.guild.members?.me)?.has?.(required)
+                        || typeof message.fetchReference !== 'function') {
+                        return await deliver(message,cfg,'reply','Tidak dapat memeriksa pesan yang dibalas di channel ini.');
+                    }
+                    const target = await Promise.resolve(message.fetchReference()).catch(() => null);
+                    if (!target || target.id !== ref.messageId || target.guild?.id !== message.guild.id
+                        || (target.channelId ?? target.channel?.id) !== channel.id) {
+                        return await deliver(message,cfg,'reply','Tidak dapat memeriksa pesan yang dibalas di channel ini.');
+                    }
+                    url = firstLink(target.content);
+                    if (!url) return await deliver(message,cfg,'reply','Pesan yang dibalas tidak berisi tautan HTTPS. Ringkasan teks satu pesan belum tersedia.');
                 }
                 channel.sendTyping?.()?.catch?.(() => {});
                 const page = await fetchPage(url, { includeVideoCaptions: true });
@@ -675,17 +695,23 @@ export function createInteractive({
         const targetHandoff = !message.attachments?.size && !message.stickers?.size
             ? detectTargetHandoff(rawIntentText, { enabled: cfg.intentRouterEnabled, botId:client.user.id }) : null;
         const verifiedHandoff = targetHandoff && message.mentions?.users?.has?.(targetHandoff.targetId) ? targetHandoff : null;
+        const memberIntent = !message.attachments?.size && !message.stickers?.size
+            ? detectMemberIntent(rawIntentText, { enabled: cfg.intentRouterEnabled, botId:client.user.id }) : null;
+        // The executor revalidates provenance and fetches fresh guild membership;
+        // also reject a non-existent Discord mention before attempting dispatch.
+        const verifiedMember = memberIntent && message.mentions?.users?.has?.(memberIntent.args[0]) ? memberIntent : null;
         const intent = rawIntentText.length <= MESSAGE_CHARS && !/[\r\n\u0000-\u001f\u007f]/u.test(rawIntentText)
-            ? ((!message.attachments?.size && !message.stickers?.size ? detectMemberIntent(rawIntentText, { enabled: cfg.intentRouterEnabled, botId:client.user.id }) : null) ?? verifiedHandoff ?? detectNaturalIntent(text, { enabled: cfg.intentRouterEnabled })) : null;
+            ? (verifiedMember ?? verifiedHandoff ?? detectNaturalIntent(text, { enabled: cfg.intentRouterEnabled })) : null;
         // Direct commands require an explicit mention or reply to the bot, not an implicit follow-up.
         const explicitlyCalled = message.mentions?.users?.has?.(client.user.id) || message.mentions?.repliedUser?.id === client.user.id;
         if (intent && (intent.action === 'translate-handoff' || explicitlyCalled)) {
             let exclusions;
             try { exclusions = (await intentStore.read(message.guild.id)).excludedCommands; }
-            catch { return deliver(message, cfg, 'reply', 'Pengaturan router tidak tersedia; tidak ada command yang dijalankan.'); }
+            catch { countIntent('unavailable'); return deliver(message, cfg, 'reply', 'Pengaturan router tidak tersedia; tidak ada command yang dijalankan.'); }
             const name = intent.action === 'translate-handoff' ? 'terjemahkan' : intent.command;
-            if (exclusions.includes(name) || exclusions.includes(name.split(' ')[0])) return deliver(message, cfg, 'reply', 'Fitur tersebut dikecualikan dari Natural Intent Router di server ini.');
+            if (exclusions.includes(name) || exclusions.includes(name.split(' ')[0])) { countIntent('blocked'); return deliver(message, cfg, 'reply', 'Fitur tersebut dikecualikan dari Natural Intent Router di server ini.'); }
             if (intent.action === 'slash-handoff') {
+                countIntent('handoff');
                 const notices = {
                     play: 'Isi lagu atau tautan sendiri; pemutaran dapat mengubah antrean.',
                     'music pause': 'Perintah mengubah pemutaran; akses dan voice channel diperiksa oleh slash command.',
@@ -718,12 +744,13 @@ export function createInteractive({
                 };
                 return deliver(message, cfg, 'reply', `Gunakan \`/${name}\` untuk melanjutkan. Command tersebut tidak dijalankan otomatis; akses dan opsi diperiksa saat kamu memakainya.${notices[name] ? ` ${notices[name]}` : ''}`);
             }
-            if (intent.action === 'translate-handoff') return deliver(message, cfg, 'reply', 'Untuk menerjemahkan, gunakan `/terjemahkan`: isi teks dan bahasa tujuan, lalu berikan persetujuan. Teks dikirim ke provider AI dan hasil tampil di channel; jangan kirim data sensitif.');
+            if (intent.action === 'translate-handoff') { countIntent('handoff'); return deliver(message, cfg, 'reply', 'Untuk menerjemahkan, gunakan `/terjemahkan`: isi teks dan bahasa tujuan, lalu berikan persetujuan. Teks dikirim ke provider AI dan hasil tampil di channel; jangan kirim data sensitif.'); }
             let result;
             try { result = await intentExecutor({client, message, name, args: intent.args ?? [], exclusions}); }
             catch { result = 'unavailable'; }
-            if (result === 'private-delivered') return deliver(message, cfg, 'reply', 'Hasilnya sudah kukirim lewat DM.');
-            if (result !== 'executed') return deliver(message, cfg, 'reply', result === 'cooldown' ? 'Command sedang dalam masa jeda. Coba lagi nanti.' : result === 'discord-overrides' ? 'Izin command Discord tidak dapat dipastikan aman untuk router. Gunakan slash command langsung agar Discord memeriksa izin.' : result === 'private-unavailable' ? `Tidak dapat mengirim hasil lewat DM. Gunakan \`/${name}\` untuk respons privat.` : 'Command ini tidak tersedia atau tidak diizinkan di sini.');
+            if (result === 'private-delivered') { countIntent('privateDelivered'); return deliver(message, cfg, 'reply', 'Hasilnya sudah kukirim lewat DM.'); }
+            if (result !== 'executed') { countIntent(['cooldown','discord-overrides','excluded'].includes(result) ? 'blocked' : 'unavailable'); return deliver(message, cfg, 'reply', result === 'cooldown' ? 'Command sedang dalam masa jeda. Coba lagi nanti.' : result === 'discord-overrides' ? 'Izin command Discord tidak dapat dipastikan aman untuk router. Gunakan slash command langsung agar Discord memeriksa izin.' : result === 'private-unavailable' ? `Tidak dapat mengirim hasil lewat DM. Gunakan \`/${name}\` untuk respons privat.` : 'Command ini tidak tersedia atau tidak diizinkan di sini.'); }
+            countIntent('directDispatched');
             countSent(message.channel.id);
             if (lastAnswer.size > 5000) lastAnswer.clear();
             lastAnswer.set(message.author.id, now());
@@ -773,6 +800,24 @@ export function createInteractive({
                 return false;
             }
         } else if (!canWrite(channel)) return false;
+
+        // Translation is a consent handoff, including replies containing media.
+        // Route it before any referenced-media lookup; the slash flow collects
+        // text and consent instead of reading the referenced message here.
+        const raw = String(message.content ?? '');
+        const described = kind === 'reply' && cfg.intentRouterEnabled ? describeMessage(message, { botId:client.user.id, useNames:cfg.useNames }) : '';
+        if (kind === 'reply' && cfg.intentRouterEnabled && raw.length <= MESSAGE_CHARS && !/[\r\n\u0000-\u001f\u007f]/u.test(raw)
+            && detectNaturalIntent(described,{enabled:true})?.action === 'translate-handoff') {
+            const handled = await shortcut(message,cfg,described,{routerOnly:true});
+            if (handled !== null) return handled;
+        }
+
+        // A specific reply-summary request uses the existing link service first,
+        // rather than looking up replied media or reading the channel recap.
+        if (ai && kind === 'reply' && cfg.linkSummaryEnabled && message.reference?.messageId
+            && message.mentions?.repliedUser?.id !== client.user.id && isRepliedMessageSummary(describeMessage(message, { botId:client.user.id, useNames:cfg.useNames }))) {
+            return await runTool(message,cfg,{tool:'link',url:null});
+        }
 
         // Local router intents do not need an AI provider. Preserve the existing
         // channel limits and do not inspect replied media without the AI service.
@@ -1028,5 +1073,5 @@ export function createInteractive({
         }
     }
 
-    return { store, intentStore, settings, saveSettings, saveInteractiveSettings, saveRouterSettings, handleMessage, runIdle, history: recent };
+    return { store, intentStore, intentMetrics, settings, saveSettings, saveInteractiveSettings, saveRouterSettings, handleMessage, runIdle, history: recent };
 }

@@ -19,6 +19,55 @@ export const SAFE_INTENT_HANDOFFS = Object.freeze(['terjemahkan', 'help', 'play'
 export const PRIVATE_INTENT_COMMANDS = Object.freeze(['time', 'support', 'personal', 'queue', 'serverinfo', 'userinfo', 'uptime']);
 const TRANSLATE = /^(?:(?:tolong|coba|please|bisa|boleh|mohon)\s+){0,2}(?:terjemah(?:kan|in)?|translate|alih\s+bahasa)(?=$|[^\p{L}\p{N}])/iu;
 const HANDOFFS = [
+    // Exact alternatives for sensitive workflows only offer slash guidance.
+    ['help', /^(?:(?:tolong|coba|please)\s+)?(?:perintah apa saja yang tersedia|apa saja command bot|show available commands)[?.!]*$/iu],
+    ['music pause', /^(?:(?:tolong|coba|please)\s+)?(?:pause lagu|hentikan sementara musik|pause the song)[?.!]*$/iu],
+    ['music resume', /^(?:(?:tolong|coba|please)\s+)?(?:lanjutkan pemutaran|resume playback)[?.!]*$/iu],
+    ['music skip', /^(?:(?:tolong|coba|please)\s+)?(?:skip lagu ini|lewati lagu ini|skip current song)[?.!]*$/iu],
+    ['music stop', /^(?:(?:tolong|coba|please)\s+)?(?:stop musik|stop lagu|hentikan lagu)[?.!]*$/iu],
+    ['music shuffle', /^(?:(?:tolong|coba|please)\s+)?(?:acak daftar lagu|shuffle the queue)[?.!]*$/iu],
+    ['music clear', /^(?:(?:tolong|coba|please)\s+)?(?:kosongkan antrean musik|kosongkan antrian musik|clear the music queue)[?.!]*$/iu],
+    ['music leave', /^(?:(?:tolong|coba|please)\s+)?(?:putuskan bot dari voice channel|leave the voice channel)[?.!]*$/iu],
+    ['music volume', /^(?:(?:tolong|coba|please)\s+)?(?:ubah volume musik|change music volume)[?.!]*$/iu],
+    ['music loop', /^(?:(?:tolong|coba|please)\s+)?(?:ubah mode loop musik|change music loop mode)[?.!]*$/iu],
+    ['music remove', /^(?:(?:tolong|coba|please)\s+)?(?:hapus lagu dari daftar putar|remove a track from the queue)[?.!]*$/iu],
+    ['music move', /^(?:(?:tolong|coba|please)\s+)?(?:pindah lagu dalam antrean|move a track in the queue)[?.!]*$/iu],
+    ['birthday set', /^(?:(?:tolong|coba|please)\s+)?(?:atur tanggal lahir saya|simpan tanggal ulang tahun saya|save my birthday)[?.!]*$/iu],
+    ['birthday remove', /^(?:(?:tolong|coba|please)\s+)?(?:hapus tanggal ulang tahun saya|delete my birthday)[?.!]*$/iu],
+    ['report file', /^(?:(?:tolong|coba|please)\s+)?(?:buat laporan anggota|laporkan anggota|file a user report)[?.!]*$/iu],
+    ['warnings', /^(?:(?:tolong|coba|please)\s+)?(?:periksa peringatan anggota|show user warnings)[?.!]*$/iu],
+    ['warn', /^(?:(?:tolong|coba|please)\s+)?(?:peringatkan anggota|issue a user warning)[?.!]*$/iu],
+    ['ban', /^(?:(?:tolong|coba|please)\s+)?(?:blokir anggota dari server|ban a member)[?.!]*$/iu],
+    ['kick', /^(?:(?:tolong|coba|please)\s+)?(?:keluarkan anggota dari server|kick a member)[?.!]*$/iu],
+    ['timeout', /^(?:(?:tolong|coba|please)\s+)?(?:beri timeout anggota|timeout a member)[?.!]*$/iu],
+    ['unban', /^(?:(?:tolong|coba|please)\s+)?(?:batalkan ban anggota|unban a member)[?.!]*$/iu],
+    ['untimeout', /^(?:(?:tolong|coba|please)\s+)?(?:cabut timeout anggota|remove a member timeout)[?.!]*$/iu],
+    ['purge', /^(?:(?:tolong|coba|please)\s+)?(?:hapus pesan secara massal|bersihkan pesan secara massal|purge messages)[?.!]*$/iu],
+    ['lock', /^(?:(?:tolong|coba|please)\s+)?(?:kunci channel ini|lock the channel)[?.!]*$/iu],
+    ['unlock', /^(?:(?:tolong|coba|please)\s+)?(?:buka kunci channel ini|unlock the channel)[?.!]*$/iu],
+    ['claim', /^(?:(?:tolong|coba|please)\s+)?(?:ambil tiket ini|klaim tiket|claim the ticket)[?.!]*$/iu],
+    ['close', /^(?:(?:tolong|coba|please)\s+)?(?:tutup tiket|close the ticket)[?.!]*$/iu],
+    ['priority', /^(?:(?:tolong|coba|please)\s+)?(?:atur prioritas tiket|set ticket priority)[?.!]*$/iu],
+    ['transfer-ticket', /^(?:(?:tolong|coba|please)\s+)?(?:pindahkan tiket ini|transfer the ticket)[?.!]*$/iu],
+    ['ticket-summary', /^(?:(?:tolong|coba|please)\s+)?(?:ringkas tiket menggunakan ai|summarize the ticket with ai)[?.!]*$/iu],
+    ['ticket-priority-ai', /^(?:(?:tolong|coba|please)\s+)?(?:tentukan prioritas tiket dengan ai|suggest ticket priority with ai)[?.!]*$/iu],
+    ['ticket-sentiment-ai', /^(?:(?:tolong|coba|please)\s+)?(?:cek sentimen tiket dengan ai|check ticket sentiment with ai)[?.!]*$/iu],
+    ['ticket-faq-draft', /^(?:(?:tolong|coba|please)\s+)?(?:buat draft faq tiket|create a ticket faq draft)[?.!]*$/iu],
+    ['ticket dashboard', /^(?:(?:tolong|coba|please)\s+)?(?:buka pengaturan tiket|open ticket settings)[?.!]*$/iu],
+    ['logging dashboard', /^(?:(?:tolong|coba|please)\s+)?(?:buka pengaturan logging|open logging settings)[?.!]*$/iu],
+    ['level dashboard', /^(?:(?:tolong|coba|please)\s+)?(?:buka pengaturan level|open leveling settings)[?.!]*$/iu],
+    ['jointocreate dashboard', /^(?:(?:tolong|coba|please)\s+)?(?:buka pengaturan join to create|open join to create settings)[?.!]*$/iu],
+    ['commands dashboard', /^(?:(?:tolong|coba|please)\s+)?(?:buka pengaturan akses command|open command permissions dashboard)[?.!]*$/iu],
+    ['gcreate', /^(?:(?:tolong|coba|please)\s+)?(?:adakan giveaway|mulai giveaway|start a giveaway)[?.!]*$/iu],
+    ['gdelete', /^(?:(?:tolong|coba|please)\s+)?(?:hapus giveaway ini|remove a giveaway)[?.!]*$/iu],
+    ['gend', /^(?:(?:tolong|coba|please)\s+)?(?:selesaikan giveaway|finish a giveaway)[?.!]*$/iu],
+    ['greroll', /^(?:(?:tolong|coba|please)\s+)?(?:pilih ulang pemenang giveaway|reroll giveaway winners)[?.!]*$/iu],
+    ['personal', /^(?:(?:tolong|coba|please)\s+)?(?:ganti bahasa pribadi saya|reset bahasa pribadi saya|change my translation language)[?.!]*$/iu],
+    ['wipedata', /^(?:(?:tolong|coba|please)\s+)?(?:minta penghapusan data pribadi saya|request deletion of my bot data)[?.!]*$/iu],
+    ['dm', /^(?:(?:tolong|coba|please)\s+)?(?:kirim pesan pribadi ke anggota|send a private message to a member)[?.!]*$/iu],
+    ['massban', /^(?:(?:tolong|coba|please)\s+)?(?:ban banyak anggota|mass ban members)[?.!]*$/iu],
+    ['masskick', /^(?:(?:tolong|coba|please)\s+)?(?:kick banyak anggota|mass kick members)[?.!]*$/iu],
+    ['configwizard', /^(?:(?:tolong|coba|please)\s+)?(?:buka panduan konfigurasi bot|open bot configuration wizard)[?.!]*$/iu],
     ['configwizard', /^(?:(?:tolong|coba|please)\s+)?(?:buka wizard konfigurasi|buka wizard setup|open configuration wizard)[?.!]*$/iu],
     ['commands enable', /^(?:(?:tolong|coba|please)\s+)?(?:aktifkan command|aktifkan perintah|enable a command)[?.!]*$/iu],
     ['commands disable', /^(?:(?:tolong|coba|please)\s+)?(?:nonaktifkan command|nonaktifkan perintah|disable a command)[?.!]*$/iu],
@@ -85,6 +134,21 @@ const HANDOFFS = [
     ['help', /^(?:(?:tolong|coba|please)\s+)?(?:lihat|tampilkan|show)\s+(?:daftar perintah|daftar command|command list|help menu)[?.!]*$/iu],
 ];
 const COMMANDS = [
+    // Curated conversational variants remain anchored to one read-only action.
+    ['rank', /^(?:(?:tolong|coba|please)\s+)?(?:berapa xp(?:ku| saya| aku)|xp(?:ku| saya| aku) berapa|berapa levelku|levelku berapa|cek levelku|lihat levelku|what is my xp|how much xp do i have now)[?.!]*$/iu],
+    ['leaderboard', /^(?:(?:tolong|coba|please)\s+)?(?:siapa saja di papan peringkat|siapa yang paling tinggi level|tampilkan leaderboard server|lihat peringkat server|show server leaderboard|show the server leaderboard)[?.!]*$/iu],
+    ['nowplaying', /^(?:(?:tolong|coba|please)\s+)?(?:lagi muter lagu apa|sedang memutar lagu apa|lagu apa yang sedang main|apa lagu yang diputar sekarang|what is currently playing|what is the current song)[?.!]*$/iu],
+    ['birthday info', /^(?:(?:tolong|coba|please)\s+)?(?:tanggal ulang tahun saya kapan|tanggal lahir saya kapan|ulang tahun saya kapan|what date is my birthday)[?.!]*$/iu],
+    ['birthday list', /^(?:(?:tolong|coba|please)\s+)?(?:tampilkan daftar ulang tahun|lihat daftar tanggal ulang tahun|show the birthday list|show all birthdays)[?.!]*$/iu],
+    ['birthday next', /^(?:(?:tolong|coba|please)\s+)?(?:ulang tahun siapa berikutnya|siapa yang akan ulang tahun berikutnya|whose birthday is next|who has a birthday next)[?.!]*$/iu],
+    ['queue', /^(?:(?:tolong|coba|please)\s+)?(?:apa isi antrean musik sekarang|apa isi antrian musik sekarang|lihat antrian musik|tampilkan antrean musik|show the music queue|show the song queue)[?.!]*$/iu],
+    ['firstmsg', /^(?:(?:tolong|coba|please)\s+)?(?:apa pesan pertama di sini|apa pesan terlama di channel ini|lihat pesan paling awal di channel ini|show the first message in this channel)[?.!]*$/iu],
+    ['time', /^(?:(?:tolong|coba|please)\s+)?(?:sekarang pukul berapa|pukul berapa sekarang|jam berapa saat ini|what time is it now|what time is it right now)[?.!]*$/iu],
+    ['personal', /^(?:(?:tolong|coba|please)\s+)?(?:bahasa pribadi saya apa|apa bahasa terjemahan pribadi saya|what is my translation language)[?.!]*$/iu],
+    ['support', /^(?:(?:tolong|coba|please)\s+)?(?:bagaimana cara menghubungi owner bot|bagaimana cara kontak owner bot|how do i contact the bot owner)[?.!]*$/iu],
+    ['serverinfo', /^(?:(?:tolong|coba|please)\s+)?(?:tampilkan informasi server ini|lihat informasi server ini|show information about this server)[?.!]*$/iu],
+    ['userinfo', /^(?:(?:tolong|coba|please)\s+)?(?:tampilkan informasi akun saya|lihat informasi akun saya|show information about my account)[?.!]*$/iu],
+    ['uptime', /^(?:(?:tolong|coba|please)\s+)?(?:sudah berapa lama bot menyala|berapa lama bot sudah aktif|how long has the bot been running)[?.!]*$/iu],
     ['rank', /^(?:cek level saya|lihat level saya|berapa level saya|level saya berapa|berapa xp saya|cek xp saya|lihat xp saya|what is my level|how much xp do i have)[?.!]*$/iu],
     ['leaderboard', /^(?:siapa peringkat teratas|siapa yang paling tinggi levelnya|show top levels)[?.!]*$/iu],
     ['nowplaying', /^(?:musik apa yang sedang diputar|lagu apa yang lagi diputar|what song is playing now)[?.!]*$/iu],
@@ -130,11 +194,11 @@ export function detectMemberIntent(text, { enabled = false, botId = null } = {})
     if (botId !== null && !/^\d{17,20}$/.test(String(botId))) return null;
     let value = text;
     if (botId) value = value.replace(new RegExp(`<@!?${botId}>`, 'g'), ' ');
-    value = value.replace(/\s+/gu, ' ').trim();
+    value = value.replace(/\s+/gu, ' ').trim().replace(/\s+(?:dong|ya|please)(?=[?.!]*$)/iu, '');
     const patterns = [
-        ['rank', /^(?:(?:tolong|coba|please|bisa tolong)\s+)?(?:cek rank|lihat rank|berapa rank|cek level|berapa level|show rank for)\s+<@!?(\d{17,20})>[?.!]*$/iu],
-        ['birthday info', /^(?:(?:tolong|coba|please|bisa tolong)\s+)?(?:cek ulang tahun|lihat ulang tahun|kapan ulang tahun|show birthday for)\s+<@!?(\d{17,20})>[?.!]*$/iu],
-        ['userinfo', /^(?:(?:tolong|coba|please|bisa tolong)\s+)?(?:cek info anggota|lihat info anggota|lihat profil anggota|show user info for)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['rank', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:cek rank|lihat rank|berapa rank|cek level|lihat level|berapa level|show rank for|show level for|check rank for)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['birthday info', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:cek ulang tahun|lihat ulang tahun|kapan ulang tahun|show birthday for|check birthday for)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['userinfo', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:cek info anggota|lihat info anggota|lihat profil anggota|show user info for|check user info for)\s+<@!?(\d{17,20})>[?.!]*$/iu],
     ];
     for (const [command, pattern] of patterns) {
         const match = pattern.exec(value);
@@ -150,15 +214,15 @@ export function detectTargetHandoff(text, { enabled = false, botId = null } = {}
     if (botId !== null && !/^\d{17,20}$/.test(String(botId))) return null;
     let value = text;
     if (botId) value = value.replace(new RegExp(`<@!?${botId}>`, 'g'), ' ');
-    value = value.replace(/\s+/gu, ' ').trim();
+    value = value.replace(/\s+/gu, ' ').trim().replace(/\s+(?:dong|ya|please)(?=[?.!]*$)/iu, '');
     const patterns = [
-        ['ban', /^(?:(?:tolong|coba|please)\s+)?(?:ban)\s+<@!?(\d{17,20})>[?.!]*$/iu],
-        ['kick', /^(?:(?:tolong|coba|please)\s+)?(?:kick)\s+<@!?(\d{17,20})>[?.!]*$/iu],
-        ['timeout', /^(?:(?:tolong|coba|please)\s+)?(?:timeout)\s+<@!?(\d{17,20})>[?.!]*$/iu],
-        ['warn', /^(?:(?:tolong|coba|please)\s+)?(?:warn|peringatkan)\s+<@!?(\d{17,20})>[?.!]*$/iu],
-        ['warnings', /^(?:(?:tolong|coba|please)\s+)?(?:cek peringatan|lihat peringatan|view warnings for)\s+<@!?(\d{17,20})>[?.!]*$/iu],
-        ['report file', /^(?:(?:tolong|coba|please)\s+)?(?:laporkan|report)\s+<@!?(\d{17,20})>[?.!]*$/iu],
-        ['dm', /^(?:(?:tolong|coba|please)\s+)?(?:kirim dm ke|send a dm to)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['ban', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:ban)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['kick', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:kick)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['timeout', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:timeout)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['warn', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:warn|peringatkan)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['warnings', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:cek peringatan|lihat peringatan|view warnings for)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['report file', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:laporkan|report)\s+<@!?(\d{17,20})>[?.!]*$/iu],
+        ['dm', /^(?:(?:tolong|coba|please|bisa tolong|boleh tolong)\s+)?(?:kirim dm ke|send a dm to)\s+<@!?(\d{17,20})>[?.!]*$/iu],
     ];
     for (const [command, pattern] of patterns) {
         const match = pattern.exec(value);
@@ -191,10 +255,10 @@ export function detectNaturalIntent(text, { enabled = false } = {}) {
     for (const [command, pattern] of COMMANDS) if (pattern.test(exactValue)) return { action: 'command', command };
     // Only bounded, unambiguous data values are passed to audited single-argument commands.
     const patterns = [
-        ['queue', /^(?:(?:tolong|coba|please)\s+)?(?:lihat|tampilkan|show)\s+(?:antrean lagu|antrian lagu|music queue|the queue)\s+(?:halaman|page)\s+(.+?)[?.!]*$/iu],
-        ['time', /^(?:(?:tolong|coba|please)\s+)?(?:jam di|jam berapa di|waktu di|time in|what time is it in)\s+(.+?)[?.!]*$/iu],
+        ['queue', /^(?:(?:tolong|coba|please)\s+)?(?:lihat|tampilkan|show)\s+(?:antrean lagu|antrian lagu|antrean musik|antrian musik|music queue|song queue|the queue)\s+(?:halaman|page)\s+(.+?)[?.!]*$/iu],
+        ['time', /^(?:(?:tolong|coba|please)\s+)?(?:jam di|jam berapa di|jam berapa sekarang di|pukul berapa di|pukul berapa sekarang di|waktu di|time in|what time is it in|what time is it now in)\s+(.+?)[?.!]*$/iu],
         ['weather', /^(?:(?:tolong|coba|please)\s+)?(?:cuaca di|cuaca)\s+(.+?)\s+(?:gimana|bagaimana)[?.!]*$/iu],
-        ['weather', /^(?:(?:tolong|coba|please)\s+)?(?:cuaca di|cuaca|cek cuaca di|cek cuaca|bagaimana cuaca di|gimana cuaca di|bagaimana cuaca|gimana cuaca|berapa suhu di|suhu di|weather in|what(?:'s| is) the weather in|what is the temperature in)\s+(.+?)[?.!]*$/iu],
+        ['weather', /^(?:(?:tolong|coba|please)\s+)?(?:kondisi cuaca sekarang di|kondisi cuaca di|cuaca sekarang di|cuaca saat ini di|cuaca di|cuaca|cek cuaca di|cek cuaca|check current weather in|current weather in|weather right now in|check weather in|bagaimana cuaca di|gimana cuaca di|bagaimana cuaca|gimana cuaca|berapa suhu di|suhu di|weather in|what(?:'s| is) the weather in|what is the temperature in)\s+(.+?)[?.!]*$/iu],
         ['define', /^(?:(?:tolong|coba|please)\s+)?(?:arti kata|apa arti kata|cari definisi kata|define)\s+(.+?)[?.!]*$/iu],
         ['urban', /^(?:(?:tolong|coba|please)\s+)?(?:cari urban dictionary|urban dictionary)\s+(.+?)[?.!]*$/iu],
         ['search', /^(?:(?:tolong|coba|please)\s+)?(?:buat link google untuk|make google link for)\s+(.+?)[?.!]*$/iu],
@@ -204,6 +268,9 @@ export function detectNaturalIntent(text, { enabled = false } = {}) {
         if (!match) continue;
         // /weather returns current conditions, not a forecast; strip only unambiguous current-time words.
         let arg = match[1];
+        // Queue page numbers and timezone identifiers cannot contain courtesy
+        // words. Strip only for those types; city/search text must not be guessed.
+        if (command === 'queue' || command === 'time') arg = arg.replace(/\s+(?:dong|ya|please)$/iu, '');
         if (command === 'weather' || command === 'time') arg = arg.replace(/\s+(?:sekarang|saat ini|right now|currently)$/iu, '');
         if (command === 'time') {
             // Map only Indonesia's unambiguous fixed regional abbreviations; other
@@ -224,7 +291,7 @@ function validArgument(command, value) {
     if (command === 'queue') return /^[1-9][0-9]{0,3}$/.test(value) && Number(value) <= 1000;
     if (command === 'time') return value.length <= 64 && (/^UTC$/i.test(value) || /^[a-zA-Z_+-]+(?:\/[a-zA-Z0-9_+-]+){1,2}$/.test(value)) && Boolean(resolveTimeZone(value));
     if (command === 'define' || command === 'urban') return /^[a-zA-Z][a-zA-Z'-]{1,99}$/.test(value);
-    if (command === 'weather') return value.length >= 2 && value.length <= 100 && /^[\p{L}][\p{L}.' -]*$/u.test(value) && !/\b(?:dan|lalu|terus|kemudian|atau|bukan|tidak|jangan|besok|hari ini|kemarin|lagi|gimana|bagaimana|hujan|cerah|berawan|panas|dingin|and|then|or|not|tomorrow|today|yesterday)\b/iu.test(value);
+    if (command === 'weather') return value.length >= 2 && value.length <= 100 && /^[\p{L}][\p{L}.' -]*$/u.test(value) && !/\b(?:dan|lalu|terus|kemudian|atau|bukan|tidak|jangan|besok|lusa|nanti|malam|pagi|siang|sore|minggu|pekan|depan|hari ini|kemarin|lagi|esok|seminggu|mendatang|prakiraan|perkiraan|ramalan|senin|selasa|rabu|kamis|jumat|sabtu|ahad|gimana|bagaimana|hujan|cerah|berawan|panas|dingin|dong|ya|please|plis|sih|and|then|or|not|tomorrow|today|yesterday|tonight|later|forecast|next|week|weekend|now|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/iu.test(value);
     if (command === 'search') return value.length >= 1 && value.length <= 200 && /^[\p{L}\p{N}][\p{L}\p{N} .,'-]*$/u.test(value) && !/\b(?:dan|lalu|terus|kemudian|and then|then)\b/iu.test(value);
     return false;
 }
