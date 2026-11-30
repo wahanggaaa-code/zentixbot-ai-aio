@@ -30,7 +30,7 @@ const finite = (value) => typeof value === 'number' && Number.isFinite(value);
 export default {
     data: new SlashCommandBuilder()
         .setName('weather')
-        .setDescription('Get real-time weather information for a location')
+        .setDescription('Get estimated current weather for a location')
         .addStringOption((option) =>
             option
                 .setName('city')
@@ -38,7 +38,8 @@ export default {
                 .setRequired(true)
                 .setMinLength(2)
                 .setMaxLength(100),
-        ),
+        )
+        .addStringOption((option) => option.setName('location_id').setDescription('Location ID from an ambiguous search result').setRequired(false).setMaxLength(10)),
 
     async execute(interaction) {
         const deferSuccess = await InteractionHelper.safeDefer(interaction);
@@ -52,42 +53,59 @@ export default {
             return await replyUserError(interaction, { type: ErrorTypes.USER_INPUT, message: 'Please enter a city name of 2 to 100 characters.' });
         }
 
+        const locationId = interaction.options.getString('location_id');
+        if (locationId !== null && (typeof locationId !== 'string' || !/^[1-9]\d{0,9}$/.test(locationId))) {
+            return await replyUserError(interaction, { type: ErrorTypes.USER_INPUT, message: 'Location ID must be a positive numeric ID from the location list.' });
+        }
+
         let place;
         let current;
+        let weatherData;
         try {
-            const geoData = await getJson(`${GEOCODING_URL}?name=${encodeURIComponent(city)}`);
-            place = Array.isArray(geoData.results) ? geoData.results.find((entry) => finite(entry?.latitude) && finite(entry?.longitude)) : null;
-            if (!place) {
+            const geoData = await getJson(`${GEOCODING_URL}?name=${encodeURIComponent(city)}&count=10&language=en&format=json`);
+            const places = Array.isArray(geoData.results) ? geoData.results.filter((entry) => finite(entry?.latitude) && Math.abs(entry.latitude) <= 90 && finite(entry?.longitude) && Math.abs(entry.longitude) <= 180).slice(0, 10) : [];
+            if (!places.length) {
                 logger.info('Weather command - city not found', { userId: interaction.user.id, guildId: interaction.guildId });
                 return await replyUserError(interaction, { type: ErrorTypes.USER_INPUT, message: `Could not find a location for ${codeSpan(city)}. Please check the spelling.` });
             }
+            if (locationId) {
+                const matches = places.filter(entry => Number.isSafeInteger(entry.id) && String(entry.id) === locationId);
+                place = matches.length === 1 ? matches[0] : null;
+                if (!place) return await replyUserError(interaction, { type: ErrorTypes.USER_INPUT, message: 'Location ID is not in the current search results. Search again and select an ID from the list.' });
+            } else if (places.length > 1) {
+                const choices = places.slice(0, 10).map(entry => {
+                    const label = [entry.name, entry.admin1, entry.country].filter(v => typeof v === 'string' && v.trim()).map(v => plainText(v, 60)).join(', ') || 'Unknown location';
+                    const id = Number.isSafeInteger(entry.id) && entry.id > 0 ? String(entry.id) : null;
+                    return `- ${label} (${entry.latitude.toFixed(2)}, ${entry.longitude.toFixed(2)})${id ? ` — ID: ${id}` : ' — ID unavailable'}`;
+                }).join('\n');
+                return await replyUserError(interaction, { type: ErrorTypes.USER_INPUT, message: `Several locations match. Use /weather with the same city and a location_id from this list; no weather was requested:\n${choices}` });
+            } else place = places[0];
 
-            const weatherData = await getJson(`${WEATHER_URL}?latitude=${place.latitude}&longitude=${place.longitude}&current_weather=true`);
-            current = weatherData.current_weather ?? weatherData.current;
-            // An answer without a temperature is not a weather report.
-            const temperature = current?.temperature ?? current?.temperature_2m;
-            if (weatherData.error || !finite(temperature)) throw new LookupError(LookupFailure.BAD_RESPONSE);
-            current = { ...current, temperature };
+            const params = new URLSearchParams({latitude:String(place.latitude),longitude:String(place.longitude),current:'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,rain,weather_code,wind_speed_10m',timezone:'auto'});
+            weatherData = await getJson(`${WEATHER_URL}?${params}`);
+            current = weatherData.current;
+            if (weatherData.error || !finite(current?.temperature_2m)) throw new LookupError(LookupFailure.BAD_RESPONSE);
         } catch (error) {
             if (!(error instanceof LookupError)) throw error;
             logger.warn(`Weather lookup failed: ${error.message}`, { userId: interaction.user.id, guildId: interaction.guildId, reason: error.reason });
             return await replyUserError(interaction, { type: ErrorTypes.NETWORK, message: lookupFailureMessage(error, SERVICE) });
         }
 
-        const windSpeed = current.windspeed ?? current.wind_speed_10m;
-        const humidity = current.relativehumidity ?? current.relative_humidity_2m;
-        const where = [place.name, place.country].filter((part) => typeof part === 'string' && part.trim()).map((part) => plainText(part, 80)).join(', ');
-
-        const fields = [{ name: 'Temperature', value: `${Math.round(current.temperature)}°C`, inline: true }];
-        // The current request does not ask for humidity; the field appears only when a value arrives.
-        if (finite(humidity)) fields.push({ name: 'Humidity', value: `${Math.round(humidity)}%`, inline: true });
-        if (finite(windSpeed)) fields.push({ name: 'Wind Speed', value: `${Math.round(windSpeed)} km/h`, inline: true });
-
+        const where = [place.name, place.admin1, place.country].filter((part) => typeof part === 'string' && part.trim()).map((part) => plainText(part, 80)).join(', ');
+        const fields = [{ name: 'Temperature', value: `${Math.round(current.temperature_2m)}°C`, inline: true }];
+        if (finite(current.apparent_temperature)) fields.push({ name: 'Feels like', value: `${Math.round(current.apparent_temperature)}°C`, inline: true });
+        if (finite(current.relative_humidity_2m) && current.relative_humidity_2m >= 0 && current.relative_humidity_2m <= 100) fields.push({ name: 'Humidity', value: `${Math.round(current.relative_humidity_2m)}%`, inline: true });
+        if (finite(current.wind_speed_10m) && current.wind_speed_10m >= 0) fields.push({ name: 'Wind speed', value: `${Math.round(current.wind_speed_10m)} km/h`, inline: true });
+        const interval = Number.isSafeInteger(current.interval) && current.interval > 0 && current.interval <= 86400 ? `preceding ${current.interval} seconds` : 'preceding interval; duration unavailable';
+        if (finite(current.rain) && current.rain >= 0) fields.push({ name: 'Rain', value: `${current.rain} mm (${interval})`, inline: true });
+        if (finite(current.precipitation) && current.precipitation >= 0) fields.push({ name: 'Total precipitation', value: `${current.precipitation} mm (${interval})`, inline: true });
+        const localTime = typeof current.time === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(current.time) ? current.time.replace('T', ' ') : 'Time unavailable';
+        const zone = typeof weatherData.timezone === 'string' && /^[A-Za-z0-9_+\-/]{1,80}$/.test(weatherData.timezone) ? weatherData.timezone : 'timezone unavailable';
         const container = createV2Container({
             title: `Weather in ${where || plainText(city, 100)}`,
-            description: describeWeatherCode(current.weathercode ?? current.weather_code),
+            description: describeWeatherCode(current.weather_code),
             fields,
-            footer: { text: `Latitude: ${place.latitude.toFixed(2)} | Longitude: ${place.longitude.toFixed(2)}`, always: true },
+            footer: { text: `Open-Meteo | ${localTime} ${zone} | ${place.latitude.toFixed(2)}, ${place.longitude.toFixed(2)} | Model estimate, not guaranteed observation. For severe weather check official warnings.`, always: true },
         });
 
         await InteractionHelper.safeEditReply(interaction, v2Message([container]));
