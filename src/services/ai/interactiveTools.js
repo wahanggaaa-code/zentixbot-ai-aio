@@ -35,10 +35,10 @@ export function detectTool(text, cfg, { repliesToOther = false } = {}) {
     const link = firstLink(said);
     const wantsSummary = SUMMARY_WORD.test(said);
     if (cfg.linkSummaryEnabled && wantsSummary && link) return { tool: 'link', url: link };
-    if (!link && repliesToOther && isRepliedMessageSummary(text)) {
-        // Only the existing public-link summary is supported here; do not treat
-        // a request about one message as consent to read the whole channel.
-        return cfg.linkSummaryEnabled ? { tool: 'link', url: null } : null;
+    if (!link && isRepliedMessageSummary(text)) {
+        // A request about one message is never permission to read the whole channel,
+        // including when the reference is absent or points to the bot itself.
+        return repliesToOther && cfg.linkSummaryEnabled ? { tool: 'link', url: null } : null;
     }
     if (cfg.recapEnabled && !link && ((wantsSummary && CHAT_WORD.test(said)) || MISSED.test(said))) return { tool: 'recap', count: recapCount(said) };
     // "rangkum ini" as a reply to a message: the link is looked for in that message.

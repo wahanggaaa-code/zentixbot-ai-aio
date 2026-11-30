@@ -812,10 +812,13 @@ export function createInteractive({
             if (handled !== null) return handled;
         }
 
-        // A specific reply-summary request uses the existing link service first,
-        // rather than looking up replied media or reading the channel recap.
-        if (ai && kind === 'reply' && cfg.linkSummaryEnabled && message.reference?.messageId
-            && message.mentions?.repliedUser?.id !== client.user.id && isRepliedMessageSummary(describeMessage(message, { botId:client.user.id, useNames:cfg.useNames }))) {
+        // A request about one replied-to message must never become a channel recap,
+        // even when the author is the bot, the reference is missing, or the link
+        // feature/provider is off. Check before media lookup or conversational AI.
+        if (kind === 'reply' && (message.type === MessageType.Reply || message.reference)
+            && isRepliedMessageSummary(describeMessage(message, { botId:client.user.id, useNames:cfg.useNames }))) {
+            if (!cfg.linkSummaryEnabled) return await deliver(message,cfg,'reply','Ringkasan link belum aktif. Ringkasan teks satu pesan belum tersedia.');
+            if (!ai) return await deliver(message,cfg,'reply','Ringkasan link belum tersedia karena layanan AI tidak tersedia. Ringkasan teks satu pesan belum tersedia.');
             return await runTool(message,cfg,{tool:'link',url:null});
         }
 
