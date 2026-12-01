@@ -10,7 +10,7 @@ import { nextFactCountries } from './factCountries.js';
 import { MAX_AI_PROMPT_CHARS } from './foundation.js';
 const err=(message,status=400)=>Object.assign(new Error(message),{status});
 const retryable=(message,status=503)=>Object.assign(err(message,status),{retryFacts:true});
-const PREP_AHEAD_MS=15*60_000, PREP_LEASE_MS=5*60_000, PREP_TTL=2*24*60*60, PREP_ATTEMPTS=2;
+const PREP_AHEAD_MS=30*60_000, PREP_LEASE_MS=5*60_000, PREP_TTL=2*24*60*60, PREP_ATTEMPTS=2;
 const prepFingerprint=cfg=>crypto.createHash('sha256').update(JSON.stringify({enabled:cfg.enabled,channelId:cfg.channelId,zone:cfg.zone,topics:cfg.topics||'',times:cfg.times})).digest('hex').slice(0,24);
 const preparedKey=(guild,cfg,day,slot)=>`ai:facts:prep:${guild.id}:${day}:${slot}:${prepFingerprint(cfg)}`;
 // Only fixed, locally defined labels are recorded; never log provider errors, prompts or keys.
@@ -40,7 +40,7 @@ export function parseFacts(text,botName) {
 }
 // Conservative lexical near-duplicate check, not a semantic oracle. Keep numbers so
 // similar statements with conflicting figures are not treated as interchangeable.
-const FACT_STOP_WORDS = new Set('yang adalah ialah sebagai sebuah suatu ini itu di ke dari pada oleh dan atau serta untuk dengan menjadi merupakan telah punya memiliki dalam secara paling the a an of in on and to is are was were has have'.split(' '));
+const FACT_STOP_WORDS = new Set('yang adalah ialah sebagai sebuah suatu ini itu di ke dari pada oleh dan atau serta untuk dengan menjadi merupakan telah punya memiliki dalam secara paling saat ketika the a an of in on and to is are was were has have'.split(' '));
 const FACT_ALIASES = new Map([['unesco','unesco'],['world','dunia'],['heritage','warisan'],['site','situs'],['barbados','barbados'],['amerika','as'],['serikat','as'],['america','as'],['united',''],['states','as'],['utara','utara'],['north','utara'],['western','barat'],['west','barat']]);
 function factTokens(value) {
  return [...new Set((String(value).normalize('NFKD').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).map(token=>FACT_ALIASES.get(token)??token).filter(token=>token.length>1&&!FACT_STOP_WORDS.has(token)))];
@@ -51,7 +51,12 @@ export function similarFacts(a,b) {
  const nums=arr=>arr.filter(t=>/^\d+$/.test(t)).sort().join(',');
  if(nums(x)!==nums(y))return false;
  const ys=new Set(y),shared=x.filter(t=>ys.has(t)).length;
- return shared>=3 && shared/Math.min(x.length,y.length)>=0.75 && shared/Math.max(x.length,y.length)>=0.5;
+ // Preserve negated/affirmative variants rather than assuming they mean the same.
+ const negation=arr=>arr.some(t=>['tidak','bukan','tanpa','belum','not','never','no'].includes(t));
+ if(negation(x)!==negation(y))return false;
+ // Strong shared anchors catch paraphrases even when location or wording differs.
+ // Short claims retain a stricter threshold to avoid collapsing related facts.
+ return shared>=3 && (shared>=5 ? shared/Math.min(x.length,y.length)>=0.70 && shared/Math.max(x.length,y.length)>=0.60 : shared/Math.min(x.length,y.length)>=0.80 && shared/Math.max(x.length,y.length)>=0.65);
 }
 const overlaps = (items, fact) => items.some(item => similarFacts(item.fact, fact));
 export function createDailyFacts({client,settings,kv,foundation=()=>client.aiFoundation,searchService=()=>client.aiSearchService,discoverSources=discoverFactSources,now=Date.now,logger=defaultLogger}={}) {
