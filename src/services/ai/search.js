@@ -39,7 +39,7 @@ const callers={tavily,parallel,exa};
 export function createSearchService({client,foundation=client.aiFoundation,env=process.env,fetchImpl=globalThis.fetch,store=createSearchSettingsStore(client)}){
  let active=0;
  const credentials=()=>Object.fromEntries(Object.entries(SEARCH_PROVIDERS).map(([id,p])=>[id,Boolean(env[p.key]?.trim())]));
- return {store,credentials,async status(guildId){const settings=await store.read(guildId),keys=credentials();return {settings,credentials:keys,configured:[settings.primary,settings.backup,settings.backup2].some(id=>keys[id])};},async search({guildId,userId,query,consent}){
+ return {store,credentials,async status(guildId){const settings=await store.read(guildId),keys=credentials();return {settings,credentials:keys,configured:[settings.primary,settings.backup,settings.backup2].some(id=>keys[id])};},async search({guildId,userId,query,consent,acceptResult=null}){
   if(guildId!==client.homeGuildId||!/^\d{17,20}$/.test(userId||'')||consent!==true)throw error('Server atau persetujuan tidak valid.',403);
   if(typeof query!=='string'||!query.trim()||query.length>300)throw error('Kata kunci harus 1–300 karakter.');
   if(active>=2)throw error('Pencarian sedang sibuk.',429);active++;
@@ -51,7 +51,7 @@ export function createSearchService({client,foundation=client.aiFoundation,env=p
    for(const id of chain){
     try{
      const items=await callers[id]({key:env[SEARCH_PROVIDERS[id].key].trim(),query:query.trim(),fetchImpl});
-     const results=[];for(const item of items){if(results.length>=5)break;try{const u=new URL(item.url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)continue;if(typeof item.title!=='string'||typeof item.description!=='string'||!item.title.trim()||!item.description.trim())continue;results.push({title:item.title.slice(0,200),url:u.href,description:item.description.slice(0,500)})}catch{}}
+     const results=[];for(const item of items){if(results.length>=5)break;try{const u=new URL(item.url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)continue;if(typeof item.title!=='string'||typeof item.description!=='string'||!item.title.trim()||!item.description.trim())continue;if(acceptResult && !acceptResult(u))continue;results.push({title:item.title.slice(0,200),url:u.href,description:item.description.slice(0,500)})}catch{}}
      const response={results,provider:SEARCH_PROVIDERS[id].label,usedFallback:id!==settings.primary};
      if(results.length)return response;
      lastEmpty=response; // A valid but empty response may be improved by a backup.

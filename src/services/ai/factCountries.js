@@ -10,9 +10,9 @@ export const factCountryName=code=>code==='PS'?'Palestine':code==='VA'?'Vatican 
 export function nextFactCountries(old,randomBelow=randomInt){
  const isValid=list=>Array.isArray(list)&&list.length<=FACT_COUNTRIES.length&&new Set(list).size===list.length&&list.every(c=>ALLOWED.has(c));
  let remaining=isValid(old?.remaining)?[...old.remaining]:[];
- const previous=isValid(old?.picked)?old.picked.slice(0,3):[];
+ const previous=isValid(old?.picked)?old.picked.slice(0,5):[];
  const picked=[];
- while(picked.length<3){
+ while(picked.length<5){
   if(!remaining.length){
    const bag=[...FACT_COUNTRIES];
    for(let i=bag.length-1;i>0;i--){const j=randomBelow(i+1);if(!Number.isInteger(j)||j<0||j>i)throw new Error('Invalid random selection');[bag[i],bag[j]]=[bag[j],bag[i]];}
@@ -23,4 +23,22 @@ export function nextFactCountries(old,randomBelow=randomInt){
   picked.push(remaining.shift());
  }
  return {remaining,picked};
+}
+
+// Best-effort country mentions, not a claim that every fact is geographic.
+const countryNames = new Map();
+for (const locale of ['id','en']) {
+ const display = new Intl.DisplayNames([locale], {type:'region'});
+ for (const code of FACT_COUNTRIES) {
+  const name=display.of(code).toLocaleLowerCase('id').normalize('NFKC');
+  if (name.length>=4) countryNames.set(name,code);
+ }
+}
+for (const [name,code] of [['amerika serikat','US'],['amerika','US'],['inggris','GB'],['tiongkok','CN'],['turki','TR'],['vatican','VA']]) countryNames.set(name,code);
+const COUNTRY_PATTERNS=[...countryNames].sort((a,b)=>b[0].length-a[0].length).map(([name,code])=>({code,re:new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\$&')}(?![\\p{L}\\p{N}])`,'iu')}));
+export function countriesInFact(text) {
+ const value=String(text).normalize('NFKC').toLocaleLowerCase('id');
+ const found=COUNTRY_PATTERNS.filter(({re,code})=>re.test(value) && !(code==='ES' && /bahasa resmi.*(?:adalah|ialah)\s+spanyol\b/iu.test(value))).map(({code})=>code);
+ if (/(?:^|[^\p{L}\p{N}])AS(?![\p{L}\p{N}])/u.test(String(text))) found.push('US');
+ return [...new Set(found)];
 }
