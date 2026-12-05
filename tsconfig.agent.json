@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/services/ai/configAssistantChat.js", "src/services/ai/configAssistantChat.types.ts", "src/services/ai/configFactDraft.js", "src/services/ai/configFactDraft.types.ts", "tests/types/*.typecheck.ts"]
+}

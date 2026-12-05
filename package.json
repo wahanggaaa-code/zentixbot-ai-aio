@@ -27,7 +27,8 @@
     "restore:db": "node scripts/restore.js",
     "backup:drill": "node scripts/restore-drill.js",
     "test": "node scripts/test.js",
-    "restore:drill:sqlite": "node scripts/restore-drill-sqlite.js"
+    "restore:drill:sqlite": "node scripts/restore-drill-sqlite.js",
+    "typecheck:agent": "tsc --project tsconfig.agent.json"
   },
   "dependencies": {
     "@discordjs/rest": "^2.6.1",
@@ -56,6 +57,7 @@
   "devDependencies": {
     "@napi-rs/canvas": "^0.1.100",
     "mammoth": "^1.13.0",
+    "typescript": "5.9.3",
     "yauzl": "^3.4.0"
   }
 }

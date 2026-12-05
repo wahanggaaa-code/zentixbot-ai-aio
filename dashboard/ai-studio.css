@@ -199,3 +199,16 @@ main :is(.discord-demo,.main-card,.ai-index-intro,.ai-quiz,.music-player) :is(p,
 .image-discord-picker p{margin:0;font:11px/1.5 var(--mono)}
 /* Schedule-specific fields must remain hidden despite the shared .f-field display rule. */
 #schedulePreviewForm [hidden]{display:none!important}
+
+/* FAQ source panel: browser-only session content, not a filesystem browser. */
+.faq-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:16px;align-items:start}
+.faq-workspace>*{min-width:0}.faq-files-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.faq-files-head h2{margin:0}.faq-files-open,.faq-files-close{display:none}
+@media(max-width:850px){
+ .faq-workspace{display:block}.faq-files-open,.faq-files-close{display:inline-block}
+ .faq-files-panel{display:none;position:fixed;z-index:1100;right:0;top:0;bottom:0;width:min(90vw,360px);overflow:auto;background:#dedfd6;box-shadow:-12px 0 28px #0004;margin:0}
+ .faq-files-panel.is-open{display:block}
+}
+
+/* Local-only greeting image preview; no network upload or server file access. */
+.greeting-local-preview{display:block;max-width:100%;max-height:320px;object-fit:contain;background:#bfc1b5;border:1px solid var(--softline);margin-top:12px}
+.greeting-local-preview[hidden]{display:none}

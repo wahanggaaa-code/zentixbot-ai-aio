@@ -1,6 +1,6 @@
 // Settings of the "Fitur pintar" room of AI Studio: one record per server, one section per feature.
 // Every section has its own on/off switch and is saved on its own; every feature starts switched off.
-import { ChannelType } from 'discord.js';
+import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import crypto from 'node:crypto';
 import { createKV } from './kv.js';
 
@@ -174,6 +174,40 @@ export function upgradeSmart(stored) {
     return out;
 }
 
+// Requires the live cached channel and bot member; never rely on a model-supplied name.
+export function assertFactChannelAccessible(guild, channelId) {
+    const channel = guild?.channels?.cache?.get?.(channelId), me = guild?.members?.me;
+    if (!me || channel?.type !== ChannelType.GuildText || !channel.permissionsFor?.(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) throw err('Bot tidak memiliki akses melihat dan mengirim pada channel fakta.', 403);
+    return channel;
+}
+
+// Validate a deliberately narrow patch against one complete facts snapshot.
+export function validateFactPlanCandidate(before, changes, guild) {
+    if (!plain(changes) || Object.keys(changes).length === 0 || Object.keys(changes).some(k => !['enabled','channelId','times','zone','topics'].includes(k))) throw err('Perubahan fakta tidak valid.');
+    const candidate = validateSmartSection('facts', {...before, ...changes});
+    const channelChanged = Object.hasOwn(changes, 'channelId') && candidate.channelId !== before.channelId;
+    if (candidate.enabled || (channelChanged && candidate.channelId)) {
+        assertFactChannelAccessible(guild, candidate.channelId);
+        validateSmartSection('facts', candidate, guild);
+    }
+    return candidate;
+}
+
+// Narrow append validator shared by the agent preview and its locked write.
+export function validateFaqAppend(before, entries, mode='append') {
+    const faq = validateSmartSection('faq', before);
+    if (!['append','replace'].includes(mode)) throw err('Mode FAQ tidak valid.');
+    if (!Array.isArray(entries) || !entries.length || entries.length > 5 || (mode==='append' && faq.entries.length + entries.length > MAX_FAQ_ENTRIES)) throw err('Pilih 1–5 entri; total FAQ maksimal 25.');
+    const seen = new Set(mode==='append' ? faq.entries.map(e => e.question.toLocaleLowerCase('id')) : []);
+    return entries.map((entry, index) => {
+        if (!plain(entry) || Object.keys(entry).sort().join(',') !== 'answer,question' || typeof entry.question !== 'string' || typeof entry.answer !== 'string') throw err(`Entri ${index+1} tidak valid.`);
+        const question=oneLine(entry.question),answer=entry.answer.trim(),q=question.toLocaleLowerCase('id');
+        if(question.length<3||question.length>150||!answer||answer.length>800)throw err(`Entri ${index+1}: pertanyaan 3–150 dan jawaban 1–800 karakter.`);
+        if(seen.has(q))throw err('Ada pertanyaan yang sama di draft atau FAQ tersimpan.');
+        seen.add(q);return {question,answer};
+    });
+}
+
 export function createSmartStore(client, kv = createKV(client)) {
     const key = (guildId) => `ai:smart:settings:${guildId}`;
     return {
@@ -182,6 +216,116 @@ export function createSmartStore(client, kv = createKV(client)) {
         async saveSection(guildId, section, value) {
             const checked = validateSmartSection(section, value);
             return kv.update(key(guildId), (current) => ({ ...upgradeSmart(current), [section]: checked }));
+        },
+        /** Read an exact facts section for a guarded schedule preview; reject malformed/legacy records rather than silently defaulting them. */
+        async readFactSchedule(guildId, guild) {
+            const stored = await kv.get(key(guildId));
+            if (stored !== null && !plain(stored)) throw err('Pengaturan fakta tersimpan tidak valid; periksa halaman fakta.', 409);
+            const facts = stored?.facts === undefined ? copy('facts') : stored.facts;
+            validateSmartSection('facts', facts, guild);
+            return structuredClone(facts);
+        },
+        // Never upgrade or silently repair malformed stored FAQ for an agent action.
+        async readFaqStrict(guildId) {
+            const stored=await kv.get(key(guildId));
+            if(stored!==null&&!plain(stored))throw err('Pengaturan FAQ tersimpan tidak valid.',409);
+            const raw=stored?.faq===undefined?copy('faq'):stored.faq;
+            validateSmartSection('faq',raw);
+            return structuredClone(raw);
+        },
+        async appendFaqGuarded(guildId,expected,entries) {
+            return kv.update(key(guildId),current=>{
+                if(current!==null&&!plain(current))throw err('Pengaturan FAQ tersimpan tidak valid.',409);
+                const raw=current?.faq===undefined?copy('faq'):current.faq;
+                const before=validateSmartSection('faq',raw);
+                if(JSON.stringify(raw)!==JSON.stringify(expected))throw err('FAQ berubah sejak pratinjau. Tinjau ulang.',409);
+                const checked=validateFaqAppend(before,entries),ids=new Set(before.entries.map(e=>e.id));
+                const added=checked.map(item=>{let id;do{id=crypto.randomBytes(8).toString('hex')}while(ids.has(id));ids.add(id);return {id,...item}});
+                const faq={...raw,entries:[...raw.entries,...added]};
+                validateSmartSection('faq',faq);
+                return {...(current||{}),faq};
+            });
+        },
+        async replaceFaqGuarded(guildId,expected,entries) {
+            return kv.update(key(guildId),current=>{
+                if(current!==null&&!plain(current))throw err('Pengaturan FAQ tersimpan tidak valid.',409);
+                const raw=current?.faq===undefined?copy('faq'):current.faq;
+                const before=validateSmartSection('faq',raw);
+                if(JSON.stringify(raw)!==JSON.stringify(expected))throw err('FAQ berubah sejak pratinjau. Tinjau ulang.',409);
+                const checked=validateFaqAppend(before,entries,'replace');
+                if(JSON.stringify(before.entries.map(({question,answer})=>({question,answer})))===JSON.stringify(checked))throw err('FAQ sudah sesuai; tidak ada perubahan.');
+                const ids=new Set(before.entries.map(e=>e.id));
+                const replacement=checked.map(item=>{let id;do{id=crypto.randomBytes(8).toString('hex')}while(ids.has(id));ids.add(id);return {id,...item}});
+                const faq={...raw,entries:replacement};
+                validateSmartSection('faq',faq);
+                return {...(current||{}),faq};
+            });
+        },
+        /** Compare the complete facts section and change only the schedule under the existing KV lock. */
+        async applyFactSchedule(guildId, expected, times, guild) {
+            return kv.update(key(guildId), current => {
+                if (current !== null && !plain(current)) throw err('Pengaturan fakta tersimpan tidak valid; periksa halaman fakta.', 409);
+                const before = current?.facts === undefined ? copy('facts') : current.facts;
+                validateSmartSection('facts', before, guild);
+                const canonical = v => JSON.stringify([v.enabled, v.channelId, v.times, v.zone, v.topics]);
+                if (canonical(before) !== canonical(expected)) throw err('Pengaturan fakta berubah sejak pratinjau. Tinjau ulang.', 409);
+                const facts = validateSmartSection('facts', {...before, times}, guild);
+                facts.topics = before.topics;
+                return {...(current || {}), facts};
+            });
+        },
+        /** Change only the channel, with the same atomic complete-facts comparison. */
+        async applyFactChannel(guildId, expected, channelId, guild) {
+            return kv.update(key(guildId), current => {
+                if (current !== null && !plain(current)) throw err('Pengaturan fakta tersimpan tidak valid; periksa halaman fakta.', 409);
+                const before = current?.facts === undefined ? copy('facts') : current.facts;
+                validateSmartSection('facts', before);
+                const canonical = v => JSON.stringify([v.enabled, v.channelId, v.times, v.zone, v.topics]);
+                if (canonical(before) !== canonical(expected)) throw err('Pengaturan fakta berubah sejak pratinjau. Tinjau ulang.', 409);
+                assertFactChannelAccessible(guild, channelId);
+                const facts = validateSmartSection('facts', {...before, channelId}, guild);
+                facts.topics = before.topics;
+                return {...(current || {}), facts};
+            });
+        },
+        /** Change the enabled flag only, checking the entire facts section under the same lock. */
+        async applyFactEnabled(guildId, expected, enabled, guild) {
+            return kv.update(key(guildId), current => {
+                if (current !== null && !plain(current)) throw err('Pengaturan fakta tersimpan tidak valid; periksa halaman fakta.', 409);
+                const before = current?.facts === undefined ? copy('facts') : current.facts;
+                validateSmartSection('facts', before);
+                const canonical = v => JSON.stringify([v.enabled, v.channelId, v.times, v.zone, v.topics]);
+                if (canonical(before) !== canonical(expected)) throw err('Pengaturan fakta berubah sejak pratinjau. Tinjau ulang.', 409);
+                if (enabled === true) assertFactChannelAccessible(guild, before.channelId);
+                const facts = validateSmartSection('facts', {...before, enabled}, enabled === true ? guild : undefined);
+                facts.topics = before.topics;
+                return {...(current || {}), facts};
+            });
+        },
+        /** Change only the topic, with a full facts-section comparison under the same lock. */
+        async applyFactTopic(guildId, expected, topics) {
+            return kv.update(key(guildId), current => {
+                if (current !== null && !plain(current)) throw err('Pengaturan fakta tersimpan tidak valid; periksa halaman fakta.', 409);
+                const before = current?.facts === undefined ? copy('facts') : current.facts;
+                validateSmartSection('facts', before);
+                const canonical = v => JSON.stringify([v.enabled, v.channelId, v.times, v.zone, v.topics]);
+                if (canonical(before) !== canonical(expected)) throw err('Pengaturan fakta berubah sejak pratinjau. Tinjau ulang.', 409);
+                const facts = validateSmartSection('facts', {...before, topics});
+                return {...(current || {}), facts};
+            });
+        },
+        /** Atomically apply an explicitly reviewed set of facts fields. */
+        async applyFactPlan(guildId, expected, changes, guild) {
+            return kv.update(key(guildId), current => {
+                if (current !== null && !plain(current)) throw err('Pengaturan fakta tersimpan tidak valid; periksa halaman fakta.', 409);
+                const before = current?.facts === undefined ? copy('facts') : current.facts;
+                validateSmartSection('facts', before);
+                const canonical = v => JSON.stringify([v.enabled, v.channelId, v.times, v.zone, v.topics]);
+                if (canonical(before) !== canonical(expected)) throw err('Pengaturan fakta berubah sejak pratinjau. Tinjau ulang.', 409);
+                const facts = validateFactPlanCandidate(before, changes, guild);
+                if (!Object.hasOwn(changes, 'topics')) facts.topics = before.topics;
+                return {...(current || {}), facts};
+            });
         },
         /** Append a previewed FAQ batch under the same lock as other settings writes. */
         async importFaq(guildId, entries, expected, guild) {

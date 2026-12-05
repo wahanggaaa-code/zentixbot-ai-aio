@@ -69,6 +69,41 @@ export function createSmart({
         return saved;
     }
 
+    async function applyFactSchedule(expected, times, guild) {
+        await store.applyFactSchedule(client.homeGuildId, expected, times, guild);
+        cached = { at: -Infinity, value: null };
+    }
+
+    async function applyFactChannel(expected, channelId, guild) {
+        await store.applyFactChannel(client.homeGuildId, expected, channelId, guild);
+        cached = { at: -Infinity, value: null };
+    }
+
+    async function applyFactEnabled(expected, enabled, guild) {
+        await store.applyFactEnabled(client.homeGuildId, expected, enabled, guild);
+        cached = { at: -Infinity, value: null };
+    }
+
+    async function applyFactTopic(expected, topics) {
+        await store.applyFactTopic(client.homeGuildId, expected, topics);
+        cached = { at: -Infinity, value: null };
+    }
+
+    async function applyFactPlan(expected, changes, guild) {
+        await store.applyFactPlan(client.homeGuildId, expected, changes, guild);
+        cached = { at: -Infinity, value: null };
+    }
+
+    async function appendFaqGuarded(expected, entries) {
+        await store.appendFaqGuarded(client.homeGuildId, expected, entries);
+        cached = { at: -Infinity, value: null };
+    }
+
+    async function replaceFaqGuarded(expected, entries) {
+        await store.replaceFaqGuarded(client.homeGuildId, expected, entries);
+        cached = { at: -Infinity, value: null };
+    }
+
     async function importFaq(entries, expected, guild) {
         const saved = await store.importFaq(client.homeGuildId, entries, expected, guild);
         cached = { at: now(), value: saved };
@@ -204,7 +239,7 @@ export function createSmart({
     }
 
     return {
-        store, settings, saveSection, importFaq, usage, recap, menus, digest, facts, translate,
+        store, settings, saveSection, applyFactSchedule, applyFactChannel, applyFactEnabled, applyFactTopic, applyFactPlan, importFaq, appendFaqGuarded, replaceFaqGuarded, usage, recap, menus, digest, facts, translate,
         faqFor, faqResponse, faqWouldAnswer, handleMessage, support,
         /** Reply cache for the interactive AI: null when the cache is off or has nothing. */
         async cachedReply(text) {
